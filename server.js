@@ -486,6 +486,7 @@ function createRoom(ws, gameType, lang) {
     createdAt: Date.now(),
   };
   room.players.set(ws, { name: 'Player 1', index: 0, avatar: freeAvatar(room), resumeToken: crypto.randomUUID(), disconnectedAt: null });
+  if (gameType === 'partydice') room.common.preset = '4p_swap';
   rooms.set(roomId, room);
   return { roomId, room };
 }
@@ -556,6 +557,7 @@ function uniqueRoomName(room, ws, name) {
 
 // Fewest seats (people + bots) the game can start with; the waiting room greys out Start below it
 function minPlayersOf(room) {
+  if (room.game === 'partydice') return 1; // One person can start with automatic seats.
   const mod = gameRegistry[room.game];
   return (mod && mod.minPlayers) || 2;
 }
@@ -900,7 +902,12 @@ function isYourTurn(room, gameMod, index) {
   return false;
 }
 
+function syncDiceTasks(room) {
+  gameRegistry.partydice.setTaskRange(room.state, room.common.taskFloor || 'light', common.effectiveCap(room));
+}
+
 function applyRuntimeState(room, totalPlayers) {
+  if (room.game === 'partydice') syncDiceTasks(room);
   const s = room.state;
   s._playerCount = totalPlayers;
   s._realPlayerCount = room.players.size;
@@ -1252,6 +1259,7 @@ function schedulePhaseGame(room, gameMod) {
 }
 
 function scheduleBotMove(room) {
+  if (room?.game === 'partydice' && room.common.frozenBy) return;
   // The first waiting room already has a (not yet initialised) state: bots must not play on it.
   if (!room || !room.state || room.phase !== 'playing') return;
   const state = room.state;
@@ -1582,10 +1590,25 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg !== 'object') return;
     const { type, data } = msg;
 
+    if (currentRoom?.common.frozenBy && (type === 'game_move' ||
+        (currentRoom.game === 'partydice' && ['start_game', 'game_restart', 'return_to_room'].includes(type)))) {
+      return ws.send(JSON.stringify({ type: 'common:error', code: 'ERR_ROOM_FROZEN' }));
+    }
     if (typeof type === 'string' && type.startsWith('common:')) {
       if (!currentRoom) return;
+      const wasFrozen = !!currentRoom.common.frozenBy;
       const code = common.update(currentRoom, ws, type, data || {});
       if (code) return ws.send(JSON.stringify({ type: 'common:error', code }));
+      if (currentRoom.game === 'partydice' && currentRoom.phase === 'playing') {
+        if (!wasFrozen && currentRoom.common.frozenBy) clearAllRoomTimers(currentRoom);
+        if (wasFrozen && !currentRoom.common.frozenBy) {
+          scheduleBotMove(currentRoom);
+        }
+        if (type === 'common:set_intensity' || type === 'common:calibration') {
+          syncDiceTasks(currentRoom);
+          broadcastGameView(currentRoom);
+        }
+      }
       if (['peachslots', 'posedice'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
           gameRegistry[currentRoom.game].limit(currentRoom.state, common.effectiveCap(currentRoom))) {
         broadcastGameView(currentRoom, 'game_state');
@@ -1632,7 +1655,7 @@ wss.on('connection', (ws) => {
 
     // --- add_bot ---
     if (type === 'add_bot') {
-      if (!currentRoom) return;
+      if (!currentRoom || currentRoom.game === 'partydice') return;
       if (ws !== currentRoom.hostWS) {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'host_only_add_bot') }));
         return;
@@ -2006,7 +2029,8 @@ wss.on('connection', (ws) => {
         return;
       }
       const gameMod = gameRegistry[currentRoom.game];
-      const totalPlayers = currentRoom.players.size + (currentRoom.bots ? currentRoom.bots.size : 0);
+      const totalPlayers = currentRoom.game === 'partydice'
+        ? currentRoom.maxPlayers : currentRoom.players.size + currentRoom.bots.size;
       const minPlayers = (gameMod && gameMod.minPlayers) || 2;
       if (totalPlayers > (currentRoom.maxPlayers || totalPlayers)) return;
       if (totalPlayers < minPlayers) {
@@ -2025,6 +2049,13 @@ wss.on('connection', (ws) => {
 
       seatSpectators(currentRoom);
       compactSeats(currentRoom); // seats must be 0..n-1 for initGame
+      if (currentRoom.game === 'partydice') {
+        for (let seat = currentRoom.players.size; seat < totalPlayers; seat++) {
+          const bot = botRegistry.partydice.createBot(seat);
+          bot.name = '电脑' + (seat + 1);
+          currentRoom.bots.set(seat, bot);
+        }
+      }
       common.start(currentRoom, totalPlayers);
       broadcastCommon(currentRoom);
       // return_to_room clears the state; a start from the waiting room needs a fresh one
@@ -2128,6 +2159,7 @@ wss.on('connection', (ws) => {
       }
       const { key, value } = data || {};
       if (typeof key !== 'string' || !key || key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+      if (currentRoom.game === 'partydice' && (key !== 'isPrivate' || typeof value !== 'boolean')) return;
       currentRoom.options[key] = value;
       if (key === 'isPrivate') currentRoom.isPrivate = !!value;
       broadcastRoom(currentRoom, {
@@ -2230,10 +2262,6 @@ wss.on('connection', (ws) => {
     // --- game_move ---
     if (type === 'game_move') {
       if (!currentRoom) return;
-      if (currentRoom.common.frozenBy) {
-        ws.send(JSON.stringify({ type: 'common:error', code: 'ERR_ROOM_FROZEN' }));
-        return;
-      }
       const gameMod = gameRegistry[currentRoom.game];
       if (!gameMod) return;
       const playerInfo = currentRoom.players.get(ws);
@@ -2267,7 +2295,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if ((currentRoom.game === 'partyludo' && data.action === 'reject') ||
-          (['peachslots', 'posedice'].includes(currentRoom.game) && data.action === 'skip') ||
+          (['peachslots', 'posedice', 'partydice'].includes(currentRoom.game) && data.action === 'skip') ||
           (currentRoom.game === 'pairquiz' && data.action === 'answer' && data.choice === null)) {
         common.update(currentRoom, ws, 'common:skip');
         broadcastCommon(currentRoom);
@@ -2458,6 +2486,7 @@ wss.on('connection', (ws) => {
       }
       currentRoom.phase = 'lobby';
       currentRoom.common.started = false;
+      if (currentRoom.game === 'partydice') currentRoom.bots.clear();
       currentRoom.readyPlayers = new Set();
       currentRoom.state = null;
       clearAllRoomTimers(currentRoom);

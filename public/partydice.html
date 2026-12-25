@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>大话骰 · 烛光小聚</title>
+  <link rel="stylesheet" href="/assets/fonts/lxgw-wenkai/font.css">
+  <link rel="stylesheet" href="/party.css">
+  <link rel="stylesheet" href="/peachslots.css">
+  <link rel="stylesheet" href="/partydice.css">
+</head>
+<body class="ps-local five-local">
+  <nav><a href="/">返回大厅</a><button id="pause" hidden>Freeze 暂停</button></nav>
+  <main>
+    <form id="setup" class="ps-panel">
+      <img class="ps-cover" src="/assets/game-covers/liarsdice.webp" alt="">
+      <h1>大话骰</h1>
+      <small>同屏轮玩 · 18+ · 每人摇五颗，最低分可选抽任务</small>
+      <p>
+        <label>总人数<select id="count"><option>2</option><option>3</option><option>4</option></select></label>
+        <label>真人数<select id="humans"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+      </p>
+      <small id="seats"></small>
+      <p>
+        <label>任务下限<select id="floor"></select></label>
+        <label>任务上限<select id="cap"></select></label>
+      </p>
+      <button class="ps-primary">开始游戏</button>
+    </form>
+    <div id="fiveLocal" aria-live="polite"></div>
+  </main>
+  <dialog id="fivePaused"><h2>已暂停</h2><p>确认每个人都愿意后再继续。</p><button id="resume">解除暂停</button></dialog>
+  <script src="/js/party-roles.js"></script>
+  <script src="/js/party-freeze.js"></script>
+  <script src="/js/partydice.js"></script>
+  <script src="/js/renderers/partydice.js"></script>
+</body>
+</html>

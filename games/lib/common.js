@@ -1,3 +1,4 @@
+const updateFreeze = require('../../public/js/party-freeze');
 const ROLE_PRESETS = require('../../public/js/party-roles');
 const tiers = ['light', 'medium', 'heavy'];
 const caps = { red: 'light', yellow: 'medium', green: 'heavy' };
@@ -34,10 +35,15 @@ function start(room, count) {
 function publicSnapshot(room, player) {
   const { preset, intensity, started, frozenBy, frozenAt } = room.common;
   const players = seats(room);
+  if (room.game === 'partydice') {
+    for (const [index, bot] of room.bots) players.push({ index, name: bot.name });
+    players.sort((a, b) => a.index - b.index);
+  }
   const limit = effectiveCap(room);
   const boundary = players.some(p => caps[p.calibration] === limit);
   return {
     preset, intensity, started, effectiveCap: limit,
+    taskFloor: room.common.taskFloor || 'light',
     count: preset === 'many' ? 'many' : preset[0],
     // Report the limiting category without attaching a calibration to any seat.
     capSource: limit === intensity ? 'room' : boundary ? 'boundary' : 'locked',
@@ -59,11 +65,21 @@ function update(room, ws, type, data = {}, now = Date.now()) {
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
       if (typeof data.count !== 'string' || !Object.hasOwn(countPresets, data.count)) return 'ERR_COUNT';
-      if (['peachslots', 'posedice'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
+      if (['peachslots', 'posedice', 'partydice'].includes(room.game) && data.count === 'many') return 'ERR_COUNT';
+      if (room.game === 'partydice') {
+        if (room.players.size > Number(data.count)) return 'ERR_COUNT';
+        room.maxPlayers = Number(data.count);
+      }
       c.preset = countPresets[data.count];
       c.manual = false;
       break;
+    case 'common:set_floor':
+      if (room.game !== 'partydice' || ws !== room.hostWS || c.started) return 'ERR_PRESET_LOCKED';
+      if (!tiers.includes(data.floor) || tiers.indexOf(data.floor) > tiers.indexOf(c.intensity)) return 'ERR_INTENSITY';
+      c.taskFloor = data.floor;
+      break;
     case 'common:set_preset':
+      if (room.game === 'partydice') return 'ERR_PRESET';
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
       if (typeof data.preset !== 'string' || !Object.hasOwn(ROLE_PRESETS, data.preset)) return 'ERR_PRESET';
@@ -74,6 +90,8 @@ function update(room, ws, type, data = {}, now = Date.now()) {
       if (!tiers.includes(data.intensity)) return 'ERR_INTENSITY';
       if (c.started && tiers.indexOf(data.intensity) > tiers.indexOf(c.intensity)) return 'ERR_CAP_LOCKED';
       c.intensity = data.intensity;
+      if (tiers.indexOf(c.taskFloor) > tiers.indexOf(c.intensity)) c.taskFloor = c.intensity;
+      if (c.started && room.game === 'partydice') c.effectiveCap = effectiveCap(room);
       break;
     case 'common:calibration':
       if (typeof data.color !== 'string' || !Object.hasOwn(caps, data.color)) return 'ERR_COLOR';
@@ -81,15 +99,8 @@ function update(room, ws, type, data = {}, now = Date.now()) {
       if (c.started) c.effectiveCap = effectiveCap(room);
       break;
     case 'common:freeze':
-      if (!c.frozenBy) {
-        c.frozenBy = p;
-        c.frozenAt = now;
-      }
-      break;
     case 'common:unfreeze':
-      if (c.frozenBy !== p && (ws !== room.hostWS || now - c.frozenAt < 30000)) return 'ERR_FREEZE_OWNER';
-      c.frozenBy = null;
-      break;
+      return updateFreeze(c, p, ws === room.hostWS, type, now);
     case 'common:skip':
       if (c.frozenBy) return 'ERR_ROOM_FROZEN';
       p.skipCount = (p.skipCount || 0) + 1;

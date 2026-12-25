@@ -411,6 +411,19 @@
       supportsAI: true,
       maxPlayers: 4,
     },
+    partydice: {
+      name: '大话骰',
+      icon: '⚄',
+      subtitle: '每人摇五颗，比比总点数',
+      description: '轮流摇五颗骰子，总点数最低的人可选抽任务。',
+      players: '2-4人',
+      duration: '约1分钟',
+      category: '派对同乐',
+      tags: ['骰子', '轮流'],
+      supportsAI: true,
+      maxPlayers: 4,
+      cover: '/assets/game-covers/liarsdice.webp'
+    },
     posedice: {
       name: '姿势骰',
       icon: '⚄',
@@ -717,6 +730,7 @@
     'pairquiz',
     'peachslots',
     'posedice',
+    'partydice',
     'werewolf',
     'sanguo',
     'snakebattle',

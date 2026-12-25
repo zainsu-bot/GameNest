@@ -238,14 +238,16 @@
   function renderSafety(c) {
     const panel = document.getElementById('roomSafety');
     const paused = document.getElementById('pausedRoom');
-    const expanded = panel.dataset.started === String(c.started) && panel.querySelector('details')?.open;
+    const firstSetup = game === 'partydice' && !c.started && panel.dataset.started !== 'false';
+    const expanded = firstSetup || panel.dataset.started === String(c.started) && panel.querySelector('details')?.open;
     panel.dataset.started = c.started;
     const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
     const counts = { 2: '2人', 3: '3人', 4: '4人', many: '多人' };
-    if (['peachslots', 'posedice'].includes(game)) delete counts.many;
+    if (['peachslots', 'posedice', 'partydice'].includes(game)) delete counts.many;
     const sources = { room: '房间设置', boundary: '玩家边界', locked: '本局已锁定' };
     const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
     const guidance = {
+      partydice: '开局自动补齐电脑。每人摇五颗，总点数最低者可抽任务或跳过。个人边界优先。暂停者随时可解除，房主可在 30 秒后解除。',
       truthdare: '抽题不超过全员最低档。',
       pairquiz: '进入第三阶段时，轻松档自动换用备用题。',
       posedice: '轻松档隔空互动，进阶档轻触，挑战档可含亲吻。下调上限后超档任务自动取消。',
@@ -261,6 +263,9 @@
         <label>人数 <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
           ${Object.entries(counts).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
         </select></label>
+        ${game === 'partydice' ? `<label>任务下限 <select id="taskFloor" ${!c.host || c.started ? 'disabled' : ''}>
+          ${Object.keys(levels).map(key => `<option value="${key}">${levels[key]}</option>`).join('')}
+        </select></label>` : ''}
         <label>强度上限 <select id="partyCap" ${spectating ? 'disabled' : ''}>
           ${Object.keys(levels).map(key => `<option value="${key}">${levels[key]}</option>`).join('')}
         </select></label>
@@ -271,6 +276,13 @@
       </details>`;
     const count = panel.querySelector('#partyCount');
     count.value = c.count;
+    if (game === 'partydice') {
+      for (const option of count.options) option.disabled = Number(option.value) < c.seats.length;
+      const floor = panel.querySelector('#taskFloor');
+      floor.value = c.taskFloor;
+      for (const option of floor.options) option.disabled = option.index > Object.keys(levels).indexOf(c.intensity);
+      floor.onchange = () => send('common:set_floor', { floor: floor.value });
+    }
     count.onchange = () => send('common:set_count', { count: count.value });
     const cap = panel.querySelector('#partyCap');
     cap.value = c.intensity;
@@ -364,6 +376,9 @@
     const handlers = {
       'common:snapshot'(msg) {
         if (!msg.players || roomPhase === 'playing') return;
+        if (game === 'partydice' && msg.common.count !== document.getElementById('partyCount')?.value) {
+          updateWaitingRoom();
+        }
         const changed = msg.phase !== roomPhase || msg.players.length !== players.length ||
           msg.players.some((p, i) => p.index !== players[i].index || p.ready !== players[i].ready);
         if (changed) handlers.room_update(msg);
@@ -932,7 +947,7 @@
   }
 
   // currentPlayer is set in these too, but everyone acts at once or the game has its own host screen
-  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
+  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'partydice', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
   function isTurnOf(i) {
     return !!state && state.currentPlayer === i && i >= 0 &&
       (state.winner === null || state.winner === undefined) && NO_TURN_RING.indexOf(game) === -1;
@@ -1216,7 +1231,7 @@
     el.profileEdit.style.display = 'none';
     el.gameStage.style.display = '';
     el.playerBar.style.display = '';
-    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || ['peachslots', 'posedice'].includes(game)) ? 'none' : '';
+    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || ['peachslots', 'posedice', 'partydice'].includes(game)) ? 'none' : '';
     // 动作条现在在文档流最底部、不遮挡棋盘，所有游戏都照常显示（观战的人没有重新开始）
     document.body.classList.add('gn-in-play');
     syncGameActions();
@@ -2180,8 +2195,9 @@
     if (players && players.length > 0) {
       maxSlots = Math.min(defaultSlots, Math.max(players.length + 1, needSeats, 2));
     }
+    if (game === 'partydice') maxSlots = Number(window.roomCommon?.count) || defaultSlots;
     // An empty seat doubles as the "+ add AI" button for the host (the separate button hides then).
-    const canAddBotHere = isHost && !!gameInfo.supportsAI;
+    const canAddBotHere = game !== 'partydice' && isHost && !!gameInfo.supportsAI;
     let addCardShown = false;
 
     // Build slots
@@ -2264,7 +2280,7 @@
           '<div class="waiting-slot empty">' +
             '<div class="waiting-slot-avatar" style="background:#bbb">' + (i + 1) + '</div>' +
             '<div class="waiting-slot-info">' +
-              '<div class="waiting-slot-name" style="color:var(--text-muted)">' + _t('waiting') + '</div>' +
+              '<div class="waiting-slot-name" style="color:var(--text-muted)">' + (game === 'partydice' ? '空位 · 开局自动补齐' : _t('waiting')) + '</div>' +
             '</div>' +
           '</div>';
       }
@@ -2377,7 +2393,7 @@
     // Add bot button (host only)
     if (addBotBtn) {
       const supportsAI = gameInfo.supportsAI !== false;
-      addBotBtn.style.display = isHost && supportsAI && !addCardShown ? '' : 'none';
+      addBotBtn.style.display = game !== 'partydice' && isHost && supportsAI && !addCardShown ? '' : 'none';
       setInlineHint(addBotBtn, 'noBotHint', isHost && !supportsAI ? _t('pvp_only_hint') : '');
       const totalOccupied = players ? players.length : 0;
       const roomFull = totalOccupied >= maxSlots;

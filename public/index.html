@@ -153,6 +153,7 @@ const __allGames = [
   window.gameCatalog.byId('partyludo'),
   window.gameCatalog.byId('peachslots'),
   window.gameCatalog.byId('posedice'),
+  window.gameCatalog.byId('partydice'),
   { id: 'crown', name: '国王游戏', comingSoon: true },
   window.gameCatalog.byId('pairquiz'),
   { id: 'gavel', name: '心跳拍卖行', comingSoon: true }
@@ -162,7 +163,7 @@ const __allFeatured = [];
 const __SOLO_GAMES = new Set(window.SOLO_GAMES || []);
 const __OFFLINE_HIDDEN = new Set(['werewolf']);
 function playable(g) {
-  if (!__isMobileData || ['partyludo', 'pairquiz', 'peachslots', 'posedice'].includes(g.id)) return true;
+  if (!__isMobileData || ['partyludo', 'pairquiz', 'peachslots', 'posedice', 'partydice'].includes(g.id)) return true;
   if (__OFFLINE_HIDDEN.has(g.id)) return false;
   return g.supportsAI !== false || __SOLO_GAMES.has(g.id);
 }
@@ -345,7 +346,7 @@ function renderHero() {
 function buildBrowseCard(game) {
   const art = '<img src="/assets/party/' + game.id + '.webp" alt="">';
   const title = '<strong>' + escapeHtml(game.name) + '</strong>';
-  if (['partyludo', 'pairquiz', 'peachslots', 'posedice'].includes(game.id)) {
+  if (['partyludo', 'pairquiz', 'peachslots', 'posedice', 'partydice'].includes(game.id)) {
     const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
     return '<div class="party-card party-plane"><img src="' + game.cover + '" alt="">' +
       title + '<small>' + game.players + '</small>' +

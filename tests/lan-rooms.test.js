@@ -488,6 +488,81 @@ test('party flying chess synchronizes seat configuration, server roll, task, rec
   });
 });
 
+test('five dice fills empty seats, pauses the scheduled bot and resumes it', async () => {
+  await withServer('server.js', async () => {
+    for (const count of [2, 3, 4]) {
+      const host = await client();
+      await requestRoom(host, 'partydice');
+      host.send({ type: 'common:set_count', data: { count: String(count) } });
+      host.send({ type: 'start_game' });
+      const started = await waitForMessage(host, 'game_started');
+      assert.equal(started.players.filter(p => p.isBot).length, count - 1);
+      assert.equal(started.state.rolls.length, count);
+      if (count === 2) {
+        host.send({ type: 'game_move', data: { action: 'roll', revision: 0 } });
+        await waitForMessage(host, 'game_state');
+        host.msgs.length = 0;
+        host.send({ type: 'common:freeze' });
+        assert.equal((await waitForMessage(host, 'common:snapshot')).common.frozen, true);
+        await delay(2500);
+        assert.ok(!host.msgs.some(m => m.type === 'game_state'));
+        host.send({ type: 'common:unfreeze' });
+        const next = await waitForMessage(host, 'game_state');
+        assert.equal(next.state.rolls[1].faces.length, 5);
+      }
+      host.ws.close();
+    }
+  });
+});
+
+test('five dice validates turns and revisions, restores rolls and shares the optional task', async () => {
+  await withServer('server.js', async () => {
+    const peers = [await client(), await client()];
+    const { roomId } = await requestRoom(peers[0], 'partydice');
+    assert.match(roomId, /^\d{6}$/);
+    peers[0].send({ type: 'common:set_count', data: { count: '2' } });
+    peers[0].send({ type: 'common:set_floor', data: { floor: 'medium' } });
+    await waitForMessage(peers[0], 'common:snapshot');
+    peers[1].send({ type: 'join_room', data: { roomId } });
+    const guest = await waitForMessage(peers[1], 'room_joined');
+    peers[1].send({ type: 'player_ready' });
+    await waitForMessage(peers[1], 'room_update');
+    peers[0].send({ type: 'start_game' });
+    await Promise.all(peers.map(p => waitForMessage(p, 'game_started')));
+    async function move(seat, action, revision) {
+      peers.forEach(p => { p.msgs.length = 0; });
+      peers[seat].send({ type: 'game_move', data: { action, revision, faces: [99], total: 999, losers: [], task: 'fake' } });
+      const results = await Promise.all(peers.map(p => waitForMessage(p, 'game_state')));
+      assert.deepEqual(results[0].state, results[1].state);
+      return results[0].state;
+    }
+    const roll = { type: 'game_move', data: { action: 'roll', revision: 0 } };
+    peers[1].send(roll);
+    assert.equal((await waitForMessage(peers[1], 'error')).code, 'g_not_your_turn');
+    const first = await move(0, 'roll', 0);
+    peers[1].ws.close();
+    peers[1] = await client();
+    peers[1].send({ type: 'join_room', data: { roomId, resumeToken: guest.resumeToken } });
+    const resumed = await waitForMessage(peers[1], 'room_joined');
+    assert.equal(resumed.playerIndex, 1);
+    assert.deepEqual(resumed.state.rolls, first.rolls);
+    peers[1].send(roll);
+    assert.equal((await waitForMessage(peers[1], 'error')).code, 'g_invalid_action');
+    const result = await move(1, 'roll', 1);
+    for (const { faces, total } of result.rolls) {
+      assert.equal(faces.length, 5);
+      assert.ok(faces.every(n => Number.isInteger(n) && n >= 1 && n <= 6));
+      assert.equal(total, faces.reduce((sum, n) => sum + n, 0));
+    }
+    const loser = result.currentPlayer;
+    assert.equal(result.rolls[loser].total, Math.min(...result.rolls.map(hand => hand.total)));
+    const drawn = await move(loser, 'draw', 2);
+    assert.equal(drawn.tasks[loser].tier, 1);
+    assert.ok(drawn.tasks[loser].text);
+    peers.forEach(p => p.ws.close());
+  });
+});
+
 async function verifyPartyTurn(game, action) {
   await withServer('server.js', async () => {
     const host = await client();
