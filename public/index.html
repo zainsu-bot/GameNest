@@ -155,6 +155,7 @@ const __allGames = [
   window.gameCatalog.byId('ghostcard'),
   window.gameCatalog.byId('couplebomb'),
   window.gameCatalog.byId('couplequiz'),
+  window.gameCatalog.byId('coupleundercover'),
   window.gameCatalog.byId('lovedice'),
   window.gameCatalog.byId('posedice'),
   window.gameCatalog.byId('partywheel'),
@@ -169,7 +170,7 @@ const __allFeatured = [];
 const __SOLO_GAMES = new Set(window.SOLO_GAMES || []);
 const __OFFLINE_HIDDEN = new Set(['werewolf']);
 function playable(g) {
-  if (!__isMobileData || ['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction'].includes(g.id)) return true;
+  if (!__isMobileData || ['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction'].includes(g.id)) return true;
   if (__OFFLINE_HIDDEN.has(g.id)) return false;
   return g.supportsAI !== false || __SOLO_GAMES.has(g.id);
 }
@@ -352,7 +353,7 @@ function renderHero() {
 function buildBrowseCard(game) {
   const art = '<img src="/assets/party/' + game.id + '.webp" alt="">';
   const title = '<strong>' + escapeHtml(game.name) + '</strong>';
-  if (['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction'].includes(game.id)) {
+  if (['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction'].includes(game.id)) {
     const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
     const cover = ['couplemono', 'adventure'].includes(game.id)
       ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>' :

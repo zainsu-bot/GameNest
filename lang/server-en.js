@@ -33,6 +33,10 @@ module.exports = {
   'g_not_your_turn': 'Not your turn',
   'g_unknown_action': 'Unknown action',
   'g_invalid_action': 'Invalid action',
+  'coupleundercover_description': 'Enter a one-line clue of at most 80 characters.',
+  'coupleundercover_word': 'Do not quote a word from the deck directly. Rephrase your clue.',
+  'coupleundercover_settings': 'Check the player and role counts. Two undercover players need at least five seats, a blank needs four, and combining both needs six.',
+  'coupleundercover_restart': 'Finish the game and complete or skip the remaining tasks before restarting.',
 
   // Bigtwo (bt_)
   'bt_invalid_format': 'Invalid format',

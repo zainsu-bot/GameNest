@@ -629,6 +629,7 @@ function pickNewHost(room, not) {
 
 // Seats of people the game cannot go on without right now.
 function waitedSeats(room, gameMod) {
+  if (room.game === 'coupleundercover') return []; // The host can skip each blocked phase in-game.
   if (!gameMod || !isGameRunning(room) || BETWEEN_HANDS.test(room.state.phase || '')) return [];
   const people = new Map();
   for (const [ws, info] of room.players) if (!info.spectator) people.set(info.index, { ws, info });
@@ -1596,7 +1597,7 @@ wss.on('connection', (ws) => {
       if (!currentRoom) return;
       const code = common.update(currentRoom, ws, type, data || {});
       if (code) return ws.send(JSON.stringify({ type: 'common:error', code }));
-      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
+      if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(currentRoom.game) && currentRoom.phase === 'playing' &&
           gameRegistry[currentRoom.game].limit(currentRoom.state, common.effectiveCap(currentRoom))) {
         broadcastGameView(currentRoom, 'game_state');
       }
@@ -1809,7 +1810,7 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: serverT(currentRoom, 'room_not_found') }));
         return;
       }
-      if (['couplemono', 'desireauction'].includes(data.game) && room.game !== data.game) {
+      if (['couplemono', 'desireauction', 'coupleundercover'].includes(data.game) && room.game !== data.game) {
         return ws.send(JSON.stringify({ type: 'error', message: '原房间已失效。' }));
       }
       if (currentRoom && currentRoom !== room) leaveCurrentRoom();
@@ -1822,7 +1823,7 @@ wss.on('connection', (ws) => {
       const seated = hasToken && Array.from(room.players.entries())
         .find(([, info]) => info.resumeToken === resumeToken);
       // A stale reconnect in these games must never fall through to new-seat allocation.
-      if (['adventure', 'desireauction'].includes(room.game) && hasToken) {
+      if (['adventure', 'desireauction', 'coupleundercover'].includes(room.game) && hasToken) {
         const gone = seated && seated[1].disconnectedAt;
         if (!seated || (gone && Date.now() - gone >= disconnectGraceMs(room))) {
           return ws.send(JSON.stringify({ type: 'error', message: '座位已失效，请回大厅重新加入。' }));
@@ -1843,7 +1844,7 @@ wss.on('connection', (ws) => {
       }
       if (resumable) {
         const oldWs = resumable[0];
-        if (room.game === 'couplemono' && oldWs !== ws && oldWs.readyState === 1) {
+        if (['couplemono', 'coupleundercover'].includes(room.game) && oldWs !== ws && oldWs.readyState === 1) {
           oldWs.send(JSON.stringify({ type: 'seat_replaced' }));
           oldWs.close();
         }
@@ -1912,7 +1913,7 @@ wss.on('connection', (ws) => {
         }));
         return;
       }
-      if (['lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown'].includes(room.game) && room.phase === 'playing') {
+      if (['lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown'].includes(room.game) && room.phase === 'playing') {
         return ws.send(JSON.stringify({ type: 'error', message: serverT(room, 'game_started') }));
       }
       // Clean up stale connections (WS closed but close event hasn't fired yet)
@@ -2033,7 +2034,7 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (['lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown'].includes(currentRoom?.game) && ['start_game', 'game_restart'].includes(type)) {
+    if (['lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown'].includes(currentRoom?.game) && ['start_game', 'game_restart'].includes(type)) {
       if (currentRoom.common.frozenBy) {
         return ws.send(JSON.stringify({ type: 'common:error', code: 'ERR_ROOM_FROZEN' }));
       }
@@ -2062,6 +2063,10 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'min_players').replace('%s', minPlayers) }));
         return;
       }
+      if (currentRoom.game === 'coupleundercover' &&
+          !gameMod.validSettings(totalPlayers, currentRoom.common.undercoverSettings)) {
+        return ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'coupleundercover_settings') }));
+      }
       // Pressing Start is the host saying they are ready; only the others must tap Ready.
       const hostInfo = currentRoom.players.get(ws);
       const allReady = Array.from(currentRoom.players.values())
@@ -2089,6 +2094,8 @@ wss.on('connection', (ws) => {
         if (currentRoom.game === 'couplequiz') {
           gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom), currentRoom.common.quizTotal);
           broadcastCommon(currentRoom);
+        } else if (currentRoom.game === 'coupleundercover') {
+          gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom), currentRoom.common.undercoverSettings, currentRoom);
         } else if (['ghostcard', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
         else gameMod.initGame(currentRoom.state, totalPlayers);
       }
@@ -2290,7 +2297,7 @@ wss.on('connection', (ws) => {
       const gameMod = gameRegistry[currentRoom.game];
       if (!gameMod) return;
       const playerInfo = currentRoom.players.get(ws);
-      if (!playerInfo) return;
+      if (!playerInfo || (currentRoom.game === 'coupleundercover' && playerInfo.disconnectedAt)) return;
       if (playerInfo.spectator) {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'spectator_wait'), code: 'spectator_wait' }));
         return;
@@ -2307,13 +2314,14 @@ wss.on('connection', (ws) => {
       try {
         if (currentRoom.game === 'truthdare') gameMod.limitDecks(currentRoom.state, common.effectiveCap(currentRoom));
         if (currentRoom.game === 'pairquiz') currentRoom.state.light = common.effectiveCap(currentRoom) === 'light';
-        if (currentRoom.game === 'couplequiz') {
+        if (['couplequiz', 'coupleundercover'].includes(currentRoom.game)) {
           err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, ws === currentRoom.hostWS);
         } else if (['peachslots', 'posedice', 'lovedice', 'partywheel'].includes(currentRoom.game)) {
           err = gameMod.handleMove(data, currentRoom.state, playerInfo.index, common.effectiveCap(currentRoom));
         } else err = gameMod.handleMove(data, currentRoom.state, playerInfo.index);
       } catch (e) {
-        console.error(`[${currentRoom.game}] handleMove threw:`, e);
+        if (currentRoom.game === 'coupleundercover') console.error('[coupleundercover] handleMove failed');
+        else console.error(`[${currentRoom.game}] handleMove threw:`, e);
         err = 'g_invalid_action';
       }
       if (err) {
@@ -2323,7 +2331,7 @@ wss.on('connection', (ws) => {
         return;
       }
       if ((currentRoom.game === 'partyludo' && data.action === 'reject') ||
-          (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(currentRoom.game) && data.action === 'skip' && !waiveSkip) ||
+          (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(currentRoom.game) && data.action === 'skip' && !waiveSkip) ||
           (currentRoom.game === 'pairquiz' && data.action === 'answer' && data.choice === null)) {
         common.update(currentRoom, ws, 'common:skip');
         broadcastCommon(currentRoom);
@@ -2377,8 +2385,15 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, 'game_not_playing'), code: 'game_not_playing' }));
         return;
       }
-      clearAllRoomTimers(currentRoom); // old bot / phase / 24-point timers must not leak into the new game
       const totalPlayers = countSeats(currentRoom);
+      if (currentRoom.game === 'coupleundercover') {
+        const error = currentRoom.state.phase !== 'over' || currentRoom.state.task
+          ? 'coupleundercover_restart'
+          : totalPlayers >= gameMod.minPlayers && !gameMod.validSettings(totalPlayers, currentRoom.common.undercoverSettings)
+            ? 'coupleundercover_settings' : null;
+        if (error) return ws.send(JSON.stringify({ type: 'error', message: serverT(currentRoom, error) }));
+      }
+      clearAllRoomTimers(currentRoom); // old bot / phase / 24-point timers must not leak into the new game
       const minPlayersR = gameMod.minPlayers || 2;
       if (totalPlayers < minPlayersR) {
         scheduleBotMove(currentRoom);
@@ -2458,6 +2473,8 @@ wss.on('connection', (ws) => {
         if (currentRoom.game === 'couplequiz') {
           gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom), currentRoom.common.quizTotal);
           broadcastCommon(currentRoom);
+        } else if (currentRoom.game === 'coupleundercover') {
+          gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom), currentRoom.common.undercoverSettings, currentRoom);
         } else if (['ghostcard', 'couplebomb', 'crown'].includes(currentRoom.game)) gameMod.initGame(currentRoom.state, totalPlayers, common.effectiveCap(currentRoom));
         else gameMod.initGame(currentRoom.state, totalPlayers);
       }

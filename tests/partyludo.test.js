@@ -20,7 +20,7 @@ function roll(state, face) {
 }
 
 test('only the party variant joins the launch list and all four routes finish in 52 steps', () => {
-  assert.deepEqual([...LAUNCHED_GAMES].sort(), ['adventure', 'couplebomb', 'couplemono', 'couplequiz', 'crown', 'desireauction', 'ghostcard', 'lovedice', 'pairquiz', 'partyludo', 'partywheel', 'peachslots', 'posedice', 'truthdare']);
+  assert.deepEqual([...LAUNCHED_GAMES].sort(), ['adventure', 'couplebomb', 'couplemono', 'couplequiz', 'coupleundercover', 'crown', 'desireauction', 'ghostcard', 'lovedice', 'pairquiz', 'partyludo', 'partywheel', 'peachslots', 'posedice', 'truthdare']);
   assert.equal(new Set(rules.ring.map(String)).size, 48);
   rules.paths.forEach((path, seat) => {
     assert.equal(path.length, 53);

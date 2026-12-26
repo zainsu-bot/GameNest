@@ -84,7 +84,7 @@
   // Games that can be started and played solo (defined in game-catalog.js).
   const SOLO_GAMES = window.SOLO_GAMES || [];
   // Games that need more than 2 players to start (mirrors the server-side minPlayers)
-  const MIN_PLAYERS = { bigtwo: 3, guandan: 4 };
+  const MIN_PLAYERS = { bigtwo: 3, guandan: 4, coupleundercover: 3 };
 
   let roomOptions = {};
   let match = null; // best-of-N score for board games, from the server
@@ -247,12 +247,14 @@
     if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(game)) delete counts.many;
     const sources = { room: '房间设置', boundary: '玩家边界', locked: '本局已锁定' };
     const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
+    const isCoupleUndercover = game === 'coupleundercover';
     const guidance = {
       truthdare: '抽题不超过全员最低档。',
       pairquiz: '进入第三阶段时，轻松档自动换用备用题。',
       partywheel: '任务按全员最低档抽取，下调上限会撤销超档任务。',
       crown: '房主先选人数，到齐再开始。仅限自愿成年人扮演虚构角色，任何命令都可跳过。',
       couplequiz: '按全员最低档抽题。下调上限时，超档的待答题作废并重新抽取。',
+      coupleundercover: '3–6 人，2 人不能开局。5–6 人可选两名卧底，4 人起可加白板，两者同时启用需要 6 人。若下调上限使本局词语超档，将重新发词；进行中的超档任务会撤销。',
       couplebomb: '猜中者向上一座发出互动邀请，双方都能跳过。',
       ghostcard: '虚构成年角色，人数到齐后开始。轻松隔空、进阶轻触、挑战可含亲吻。',
       lovedice: '虚构成年角色，自愿参与。默认按到场人数开局，房主选定人数后须到齐。',
@@ -262,15 +264,18 @@
     panel.hidden = false;
     panel.innerHTML = `
       <button class="freeze" ${spectating ? 'disabled' : ''}>Freeze 暂停</button>
-      <details ${expanded ? 'open' : ''}><summary>边界与角色 · ${chooseCount ? '待选人数' : counts[c.count]} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
+      <details ${expanded ? 'open' : ''}><summary>边界与角色 · ${isCoupleUndercover ? c.seats.length + '人（需 3–6 人）' : chooseCount ? '待选人数' : counts[c.count]} · ${levels[c.effectiveCap]}<span>（${sources[c.capSource]}）</span></summary>
         <p>强度是房间上限，边界是个人可接受的最高档，取全员与房间的最低档，开局后只降不升。</p>
         <p>生效上限 · ${levels[c.effectiveCap]}（${sources[c.capSource]}）</p>
         <p>18+ · 先征得同意，任何人都能叫停。${guidance[game] || '请按全员最低档协商选包。'}</p>
-        <label>人数 <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
+        ${isCoupleUndercover ? `<label>卧底人数 <select id="undercoverCount" ${!c.host || c.started ? 'disabled' : ''}>
+          <option>1</option><option>2</option></select></label>
+          <label><input id="undercoverBlank" type="checkbox" ${!c.host || c.started ? 'disabled' : ''}>加入一名白板</label>` :
+        `<label>人数 <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
           ${['lovedice', 'ghostcard', 'couplebomb', 'couplequiz'].includes(game) ? '<option value="auto">按到场人数</option>' : ''}
           ${game === 'crown' ? '<option value="auto" disabled>请选择人数</option>' : ''}
           ${Object.entries(counts).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
-        </select></label>
+        </select></label>`}
         ${game === 'couplequiz' ? `<label>题数 <select id="quizTotal" ${!c.host || c.started ? 'disabled' : ''}>
           <option>5</option><option>10</option><option>15</option></select></label>` : ''}
         <label>强度上限 <select id="partyCap" ${spectating ? 'disabled' : ''}>
@@ -282,11 +287,21 @@
         ${c.started && !spectating && game === 'truthdare' ? '<button id="countSkip">记一次跳过</button>' : ''}
       </details>`;
     const count = panel.querySelector('#partyCount');
-    count.value = c.autoCount ? 'auto' : c.count;
-    if (['lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown'].includes(game)) {
-      for (const option of count.options) option.disabled = Number(option.value) < c.seats.length;
+    if (count) {
+      count.value = c.autoCount ? 'auto' : c.count;
+      if (['lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown'].includes(game)) {
+        for (const option of count.options) option.disabled = Number(option.value) < c.seats.length;
+      }
+      count.onchange = () => send('common:set_count', { count: count.value });
+    } else {
+      const undercover = panel.querySelector('#undercoverCount');
+      const blank = panel.querySelector('#undercoverBlank');
+      undercover.value = c.undercoverSettings.undercover;
+      blank.checked = c.undercoverSettings.blank;
+      undercover.onchange = blank.onchange = () => send('common:undercover_settings', {
+        undercover: Number(undercover.value), blank: blank.checked,
+      });
     }
-    count.onchange = () => send('common:set_count', { count: count.value });
     const total = panel.querySelector('#quizTotal');
     if (total) {
       total.value = c.quizTotal;
@@ -576,6 +591,14 @@
       seat_lent() {
         SeatWait.lent(joinRoom);
       },
+      seat_replaced() {
+        if (game !== 'coupleundercover') return;
+        terminalRoomError = true;
+        state = null;
+        window.gameRenderers.get(game)?.onReturnToLobby();
+        el.boardArea.replaceChildren();
+        notify('座位已在另一页面恢复。');
+      },
       error(msg) {
         if (msg.code === 'ROOM_NOT_FOUND' || (!state && /房间不存在|房间已结束/.test(msg.message || ''))) {
           clearExpiredRoomAndReturn();
@@ -739,7 +762,7 @@
       if (typeof handler === 'function') handler(msg);
       if (msg.common) {
         renderSafety(msg.common);
-        if (game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
+        if (game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
       }
       if (msg.type === 'common:error') notify(msg.code === 'ERR_ROOM_FROZEN' ? '全房已暂停' : '当前无法修改房间设置');
     };
@@ -760,7 +783,8 @@
   }
 
   function joinRoom() {
-    send('join_room', { roomId, resumeToken, lang: window.__ACTIVE_LANG || 'zh' });
+    send('join_room', { roomId, resumeToken, lang: window.__ACTIVE_LANG || 'zh',
+      ...(game === 'coupleundercover' && { game }) });
   }
 
   // Connect only when no socket is open or opening (retry timer and visibilitychange both use this).
@@ -952,7 +976,7 @@
   }
 
   // currentPlayer is set in these too, but everyone acts at once or the game has its own host screen
-  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
+  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
   function isTurnOf(i) {
     return !!state && state.currentPlayer === i && i >= 0 &&
       (state.winner === null || state.winner === undefined) && NO_TURN_RING.indexOf(game) === -1;
@@ -1236,7 +1260,7 @@
     el.profileEdit.style.display = 'none';
     el.gameStage.style.display = '';
     el.playerBar.style.display = '';
-    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'crown', 'partywheel'].includes(game)) ? 'none' : '';
+    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown', 'partywheel'].includes(game)) ? 'none' : '';
     // 动作条现在在文档流最底部、不遮挡棋盘，所有游戏都照常显示（观战的人没有重新开始）
     document.body.classList.add('gn-in-play');
     syncGameActions();
@@ -2923,7 +2947,7 @@
     if (currentRenderer) currentRenderer.render(state, el.boardArea, playerIndex, state.winner);
     if (emotesUI) requestAnimationFrame(function() { emotesUI.syncLayout(); });
     updateStageInfo();
-    if (['ghostcard', 'couplebomb', 'couplequiz', 'crown'].includes(game)) return; // Inline results include interactive rewards and skips.
+    if (['ghostcard', 'couplebomb', 'couplequiz', 'coupleundercover', 'crown'].includes(game)) return; // Inline results include interactive rewards and skips.
     if (state.winner === null || state.winner === undefined) resultRevealArmed = true;
     if (state.winner !== null && state.winner !== undefined) {
       if (currentRenderer && typeof currentRenderer.whenIdle === 'function') {

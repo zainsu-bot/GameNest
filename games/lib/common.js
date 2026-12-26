@@ -1,6 +1,7 @@
 const dice = require('../../public/js/lovedice');
 const crown = require('../../public/js/crown');
 const maid = require('../../public/js/ghostcard');
+const undercover = require('../coupleundercover');
 const autoRoles = { lovedice: dice.roles, ghostcard: maid.roles, couplebomb: maid.roles, couplequiz: maid.roles, crown: crown.roles };
 const ROLE_PRESETS = require('../../public/js/party-roles');
 const tiers = ['light', 'medium', 'heavy'];
@@ -41,11 +42,14 @@ function publicSnapshot(room, player) {
   const assignRoles = autoRoles[room.game];
   const count = room.common.target || Math.max(2, players.length);
   const roles = assignRoles && (room.state?.roles || assignRoles(count));
+  const undercoverRoles = room.game === 'coupleundercover' &&
+    (room.state?.roles || undercover.roles(Math.max(3, players.length)));
   const limit = effectiveCap(room);
   const boundary = players.some(p => caps[p.calibration] === limit);
   return {
     preset, intensity, started, effectiveCap: limit,
     ...(room.game === 'couplequiz' && { quizTotal: room.common.quizTotal || 10 }),
+    ...(room.game === 'coupleundercover' && { undercoverSettings: room.common.undercoverSettings || { undercover: 1, blank: false } }),
     count: assignRoles ? String(roles.length) : preset === 'many' ? 'many' : preset[0],
     ...(assignRoles && { autoCount: !room.common.target }),
     // Report the limiting category without attaching a calibration to any seat.
@@ -57,7 +61,9 @@ function publicSnapshot(room, player) {
     readySeats: player?.calibration ? [player.index] : [],
     seats: players.map((p, position) => {
       const seat = started ? p.index : position;
-      const role = roles ? { roleId: 'seat' + seat, label: roles[seat] } : roleFor(preset, p.index);
+      const role = undercoverRoles
+        ? { roleId: 'seat' + seat, label: undercoverRoles[seat] }
+        : roles ? { roleId: 'seat' + seat, label: roles[seat] } : roleFor(preset, p.index);
       return { index: p.index, nickname: p.name, skipCount: p.skipCount || 0, ...role };
     }),
   };
@@ -68,6 +74,13 @@ function update(room, ws, type, data = {}, now = Date.now()) {
   const p = room.players.get(ws);
   if (!p || (p.spectator && !(ws === room.hostWS && type === 'common:unfreeze'))) return 'ERR_PLAYER_ONLY';
   switch (type) {
+    case 'common:undercover_settings':
+      if (room.game !== 'coupleundercover') return 'ERR_COMMON_ACTION';
+      if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
+      if (c.started) return 'ERR_PRESET_LOCKED';
+      if (![1, 2].includes(data.undercover) || typeof data.blank !== 'boolean') return 'ERR_COUNT';
+      c.undercoverSettings = { undercover: data.undercover, blank: data.blank };
+      break;
     case 'common:quiz_total':
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
@@ -75,6 +88,7 @@ function update(room, ws, type, data = {}, now = Date.now()) {
       c.quizTotal = data.total;
       break;
     case 'common:set_count':
+      if (room.game === 'coupleundercover') return 'ERR_COUNT';
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';
       if (autoRoles[room.game] && room.game !== 'crown' && data.count === 'auto') {
@@ -92,6 +106,7 @@ function update(room, ws, type, data = {}, now = Date.now()) {
       c.manual = false;
       break;
     case 'common:set_preset':
+      if (room.game === 'coupleundercover') return 'ERR_PRESET';
       if (autoRoles[room.game]) return 'ERR_PRESET';
       if (ws !== room.hostWS) return 'ERR_HOST_ONLY';
       if (c.started) return 'ERR_PRESET_LOCKED';

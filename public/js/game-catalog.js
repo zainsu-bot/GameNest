@@ -489,6 +489,19 @@
       maxPlayers: 4,
       cover: '/assets/game-covers/hearts.webp'
     },
+    coupleundercover: {
+      name: '谁是卧底·情侣绿帽版',
+      icon: '?',
+      subtitle: '相似的词，各说一句',
+      description: '从约会与秘密里抽一对相近的词，听完线索再私下投票。',
+      players: '3–6 人',
+      duration: '约 15 分钟',
+      category: '派对同乐',
+      tags: ['推理', '情侣'],
+      supportsAI: false,
+      maxPlayers: 6,
+      cover: '/assets/game-covers/undercover.webp'
+    },
     couplebomb: {
       name: '数字炸弹·情侣绿帽版',
       icon: '?',
@@ -843,6 +856,7 @@
     'ghostcard',
     'couplebomb',
     'couplequiz',
+    'coupleundercover',
     'lovedice',
     'posedice',
     'partywheel',

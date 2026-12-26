@@ -33,6 +33,10 @@ module.exports = {
   'g_not_your_turn': '不是你的回合',
   'g_unknown_action': '未知操作',
   'g_invalid_action': '无效操作',
+  'coupleundercover_description': '请输入一句有效描述，最多 80 字。',
+  'coupleundercover_word': '描述不能直接包含词库原词，请换一种说法。',
+  'coupleundercover_settings': '请调整人数或身份设置。5–6 人才可选两名卧底，白板需至少 4 人，两名卧底加白板需 6 人。',
+  'coupleundercover_restart': '本局结算且任务完成或跳过后，才能再来一局。',
 
   // Bigtwo (bt_)
   'bt_invalid_format': '无效格式',

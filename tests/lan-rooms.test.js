@@ -192,6 +192,62 @@ async function waitForMessage(peer, type) {
   return peer.msgs.find(msg => msg.type === type);
 }
 
+test('couple undercover broadcasts and reconnect snapshots expose no other word, hidden role or pending ballot', async () => {
+  await withServer('server.js', async () => {
+    const [host, guest, third] = await Promise.all([client(), client(), client()]);
+    const { roomId } = await requestRoom(host, 'coupleundercover');
+    assert.match(roomId, /^\d{6}$/);
+    guest.send({ type: 'join_room', data: { roomId } });
+    const { resumeToken } = await waitForMessage(guest, 'room_joined');
+    host.send({ type: 'start_game' });
+    assert.equal((await waitForMessage(host, 'error')).message, errors.min_players.replace('%s', 3));
+    third.send({ type: 'join_room', data: { roomId } });
+    await waitForMessage(third, 'room_joined');
+    for (const peer of [guest, third]) {
+      peer.msgs.length = 0;
+      peer.send({ type: 'player_ready' });
+      await waitForMessage(peer, 'room_update');
+    }
+    host.send({ type: 'start_game' });
+    const peers = [host, guest, third];
+    const deals = await Promise.all(peers.map(p => waitForMessage(p, 'game_started')));
+    const words = new Set(deals.map(msg => msg.state.myWord));
+    assert.equal(words.size, 2);
+    const shared = ({ myWord, ...state }) => state;
+    for (const { state } of deals) {
+      assert.deepEqual(shared(state), shared(deals[0].state));
+      const serialized = JSON.stringify(state);
+      for (const word of words) assert.equal(serialized.includes(word), word === state.myWord);
+      assert.doesNotMatch(serialized, /assignments|undercover|civilian|blank|votes/);
+    }
+
+    let view = deals[0].state;
+    async function play(peer, action, fields = {}) {
+      host.msgs.length = 0;
+      peer.send({ type: 'game_move', data: { revision: view.revision, action, ...fields } });
+      view = (await waitForMessage(host, 'game_state')).state;
+    }
+    await play(host, 'force');
+    for (let i = 0; i < 3; i++) await play(host, 'force');
+    assert.equal(view.phase, 'vote');
+    await play(guest, 'vote', { target: 2 });
+    assert.deepEqual(view.submitted, [false, true, false]);
+
+    guest.ws.close();
+    await once(guest.ws, 'close');
+    const resumed = await client();
+    resumed.send({ type: 'join_room', data: { roomId, resumeToken, playerIndex: 0 } });
+    const joined = await waitForMessage(resumed, 'room_joined');
+    assert.equal(joined.playerIndex, 1);
+    assert.deepEqual(joined.state, { ...view, myWord: deals[1].state.myWord });
+    const snapshot = JSON.stringify(joined.state);
+    for (const word of words) assert.equal(snapshot.includes(word), word === deals[1].state.myWord);
+    assert.doesNotMatch(snapshot, /assignments|undercover|civilian|blank|votes|target/);
+
+    for (const peer of [host, resumed, third]) peer.ws.close();
+  });
+});
+
 test('two live tabs receive ready, Freeze and thaw together, including on foreground', async () => {
   await withServer('server.js', async () => {
     const host = await client();
