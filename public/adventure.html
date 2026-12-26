@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>冒险棋 · 烛光小聚</title>
+  <link rel="stylesheet" href="/party.css">
+  <link rel="stylesheet" href="/peachslots.css">
+  <link rel="stylesheet" href="/adventure.css">
+</head>
+<body class="ps-local">
+  <nav><a href="/">返回大厅</a><button id="adFreeze" hidden>Freeze 暂停</button></nav>
+  <main id="adLocal"></main>
+  <dialog id="psPaused">
+    <h2>已暂停</h2>
+    <p>确认每个人都愿意后再继续。</p>
+    <form method="dialog"><button>解除暂停</button></form>
+  </dialog>
+  <script src="/js/adventure.js"></script>
+  <script src="/js/party-freeze.js"></script>
+  <script src="/js/renderers/adventure.js"></script>
+</body>
+</html>

@@ -244,12 +244,13 @@
     panel.dataset.started = c.started;
     const levels = { light: '轻松', medium: '进阶', heavy: '挑战' };
     const counts = { 2: '2人', 3: '3人', 4: '4人', many: '多人' };
-    if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel'].includes(game)) delete counts.many;
+    if (['peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel', 'adventure'].includes(game)) delete counts.many;
     const sources = { room: '房间设置', boundary: '玩家边界', locked: '本局已锁定' };
     const colors = { red: '红 · 轻松', yellow: '黄 · 进阶', green: '绿 · 挑战' };
     const guidance = {
       truthdare: '抽题不超过全员最低档。',
       pairquiz: '进入第三阶段时，轻松档自动换用备用题。',
+      adventure: '任务按全员最低档抽取，降低上限会结束超档任务。',
       partywheel: '任务按全员最低档抽取，下调上限会撤销超档任务。',
       crown: '房主先选人数，到齐再开始。仅限自愿成年人扮演虚构角色，任何命令都可跳过。',
       ghostcard: '虚构成年角色，人数到齐后开始。轻松隔空、进阶轻触、挑战可含亲吻。',
@@ -265,7 +266,7 @@
         <p>生效上限 · ${levels[c.effectiveCap]}（${sources[c.capSource]}）</p>
         <p>18+ · 先征得同意，任何人都能叫停。${guidance[game] || '请按全员最低档协商选包。'}</p>
         <label>人数 <select id="partyCount" ${!c.host || c.started ? 'disabled' : ''}>
-          ${['lovedice', 'ghostcard'].includes(game) ? '<option value="auto">按到场人数</option>' : ''}
+          ${['lovedice', 'ghostcard', 'adventure'].includes(game) ? '<option value="auto">按到场人数</option>' : ''}
           ${game === 'crown' ? '<option value="auto" disabled>请选择人数</option>' : ''}
           ${Object.entries(counts).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
         </select></label>
@@ -279,7 +280,7 @@
       </details>`;
     const count = panel.querySelector('#partyCount');
     count.value = c.autoCount ? 'auto' : c.count;
-    if (['lovedice', 'ghostcard', 'crown'].includes(game)) {
+    if (['lovedice', 'ghostcard', 'crown', 'adventure'].includes(game)) {
       for (const option of count.options) option.disabled = Number(option.value) < c.seats.length;
     }
     count.onchange = () => send('common:set_count', { count: count.value });
@@ -730,7 +731,7 @@
       if (typeof handler === 'function') handler(msg);
       if (msg.common) {
         renderSafety(msg.common);
-        if (game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
+        if (game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel', 'adventure'].includes(game)) window.gameRenderers.get(game)?.onSafety(msg.common);
       }
       if (msg.type === 'common:error') notify(msg.code === 'ERR_ROOM_FROZEN' ? '全房已暂停' : '当前无法修改房间设置');
     };
@@ -943,7 +944,7 @@
   }
 
   // currentPlayer is set in these too, but everyone acts at once or the game has its own host screen
-  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
+  const NO_TURN_RING = ['sheeptile', 'truthdare', 'partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel', 'adventure', 'charades', 'turtlesoup', 'quizrace', 'reflexparty'];
   function isTurnOf(i) {
     return !!state && state.currentPlayer === i && i >= 0 &&
       (state.winner === null || state.winner === undefined) && NO_TURN_RING.indexOf(game) === -1;
@@ -1227,7 +1228,7 @@
     el.profileEdit.style.display = 'none';
     el.gameStage.style.display = '';
     el.playerBar.style.display = '';
-    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel'].includes(game)) ? 'none' : '';
+    el.status.style.display = (game === 'sanguo' || game === 'werewolf' || game === 'undercover' || game === 'truthdare' || game === 'pairquiz' || ['peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel', 'adventure'].includes(game)) ? 'none' : '';
     // 动作条现在在文档流最底部、不遮挡棋盘，所有游戏都照常显示（观战的人没有重新开始）
     document.body.classList.add('gn-in-play');
     syncGameActions();
@@ -2914,7 +2915,7 @@
     if (currentRenderer) currentRenderer.render(state, el.boardArea, playerIndex, state.winner);
     if (emotesUI) requestAnimationFrame(function() { emotesUI.syncLayout(); });
     updateStageInfo();
-    if (['ghostcard', 'crown'].includes(game)) return; // Inline results include interactive rewards and skips.
+    if (['ghostcard', 'crown', 'adventure'].includes(game)) return; // Inline results include interactive rewards and skips.
     if (state.winner === null || state.winner === undefined) resultRevealArmed = true;
     if (state.winner !== null && state.winner !== undefined) {
       if (currentRenderer && typeof currentRenderer.whenIdle === 'function') {

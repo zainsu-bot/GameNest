@@ -411,6 +411,19 @@
       supportsAI: true,
       maxPlayers: 4,
     },
+    adventure: {
+      name: '冒险棋',
+      icon: '⚄',
+      subtitle: '四道同行，交汇相遇',
+      description: '在 24 格棋盘上掷骰前行，交汇同格抽双人任务，率先抵达终点获胜。',
+      players: '2-4人',
+      duration: '约10分钟',
+      category: '派对同乐',
+      tags: ['掷骰', '双人互动'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: '/assets/party/adventure.webp'
+    },
     partywheel: {
       name: '情趣转盘',
       icon: '◉',
@@ -766,6 +779,7 @@
     'exploding-kittens',
     'truthdare',
     'partyludo',
+    'adventure',
     'pairquiz',
     'peachslots',
     'crown',
