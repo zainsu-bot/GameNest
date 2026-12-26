@@ -165,14 +165,15 @@ const __allGames = [
   window.gameCatalog.byId('pairquiz'),
   window.gameCatalog.byId('desireauction'),
   window.gameCatalog.byId('permission'),
-  window.gameCatalog.byId('ledgeraffair')
+  window.gameCatalog.byId('ledgeraffair'),
+  window.gameCatalog.byId('greenhat')
 ];
 const __allFeatured = [];
 // Offline: show games with bots or a solo mode; werewolf bots can't really talk, so it's hidden.
 const __SOLO_GAMES = new Set(window.SOLO_GAMES || []);
 const __OFFLINE_HIDDEN = new Set(['werewolf']);
 function playable(g) {
-  if (!__isMobileData || ['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair'].includes(g.id)) return true;
+  if (!__isMobileData || ['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'greenhat'].includes(g.id)) return true;
   if (__OFFLINE_HIDDEN.has(g.id)) return false;
   return g.supportsAI !== false || __SOLO_GAMES.has(g.id);
 }
@@ -355,9 +356,9 @@ function renderHero() {
 function buildBrowseCard(game) {
   const art = '<img src="/assets/party/' + game.id + '.webp" alt="">';
   const title = '<strong>' + escapeHtml(game.name) + '</strong>';
-  if (['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair'].includes(game.id)) {
+  if (['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown', 'partywheel', 'couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'greenhat'].includes(game.id)) {
     const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
-    const cover = ['couplemono', 'adventure', 'permission', 'ledgeraffair'].includes(game.id)
+    const cover = ['couplemono', 'adventure', 'permission', 'ledgeraffair', 'greenhat'].includes(game.id)
       ? '<span class="mono-dice" aria-hidden="true">' + escapeHtml(game.icon) + '</span>' :
       '<img src="' + game.cover + '" alt="">';
     return '<div class="party-card party-plane">' + cover +
@@ -743,7 +744,7 @@ function createRoom(gameId = selectedGame) {
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
     if (msg.type === 'room_created') {
-      if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair'].includes(msg.game)) return openCoupleBoard(ws, msg);
+      if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'greenhat'].includes(msg.game)) return openCoupleBoard(ws, msg);
       GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
       rememberLastGame(msg.game);
       GNSession.sendProfile(ws); // new seat: apply the remembered name / avatar
@@ -773,7 +774,7 @@ function joinRoom(code, replace = true) {
   let boardToken;
   let boardKey;
   try {
-    for (const id of ['ledgeraffair', 'permission', 'desireauction', 'adventure', 'couplemono']) {
+    for (const id of ['greenhat', 'ledgeraffair', 'permission', 'desireauction', 'adventure', 'couplemono']) {
       const key = id + '-' + code;
       boardToken = sessionStorage.getItem(key);
       if (boardToken) {
@@ -790,7 +791,7 @@ function joinRoom(code, replace = true) {
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
     if (msg.type === 'room_joined') {
-      if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair'].includes(msg.game)) return openCoupleBoard(ws, msg);
+      if (['couplemono', 'adventure', 'desireauction', 'permission', 'ledgeraffair', 'greenhat'].includes(msg.game)) return openCoupleBoard(ws, msg);
       if (msg.tabGuest && !GNSession.startTabGuest(msg.name)) {
         ws.close();
         ws.onerror();

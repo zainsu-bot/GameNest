@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>情侣绿帽·心动试探 | 烛光小聚</title>
+  <link rel="stylesheet" href="/css/desireauction.css">
+  <style>
+    :root { --surface: #291621; --text: #fff2eb; --gold: #ffdbac; }
+    body, button, label { overflow-wrap: anywhere; }
+    button, select { max-width: 100%; white-space: normal; }
+    nav { z-index: 101; }
+    #stop { background: #ffb4b8; }
+    #error:not(:empty) { padding: 12px; background: #862d43; border-radius: 10px; }
+    label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+    input { width: 20px; height: 20px; accent-color: var(--gold); }
+    article, blockquote, .row { margin: 12px 0; }
+    .rd-overlay { padding-top: 130px; }
+    .rd-dialog { max-height: calc(100dvh - 150px); }
+  </style>
+</head>
+<body>
+  <nav>
+    <a id="leave" href="/">离开房间</a>
+    <button class="secondary" id="rules">查看规则</button>
+    <button id="stop" hidden>安全词 / 立即停止</button>
+  </nav>
+  <p id="error" role="alert"></p>
+  <p id="status" role="status"></p>
+  <main id="board"></main>
+  <script src="/js/ui/avatar.js"></script>
+  <script src="/js/tutorials.js"></script>
+  <script src="/js/renderers/greenhat.js"></script>
+</body>
+</html>

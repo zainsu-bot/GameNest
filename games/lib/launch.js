@@ -12,6 +12,7 @@ exports.LAUNCHED_GAMES = new Set([
   'desireauction',
   'permission',
   'ledgeraffair',
+  'greenhat',
   'ghostcard',
   'couplebomb',
   'couplequiz',

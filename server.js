@@ -1529,6 +1529,10 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     if (!info.disconnectedAt || room.players.get(ws) !== info) return;
     const wasRunning = isGameRunning(room) && !info.spectator;
     if (!removeSeat(room, roomId, ws, info)) return;
+    if (room.game === 'greenhat' && room.phase === 'lobby') {
+      room.state = gameRegistry.greenhat.createState();
+      return broadcastGameView(room);
+    }
     if (room.game === 'couplemono') return gameRegistry[room.game].syncRoom(room, broadcastGameView);
     if (seatStandIn(room, info, gaveUp ? null : info.resumeToken)) {
       broadcastRoom(room, { type: 'seat_taken_over', index: info.index, name: info.name, players: roomPlayersList(room), phase: room.phase });
@@ -1586,10 +1590,14 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg !== 'object') return;
     const { type, data } = msg;
 
-    if (['permission', 'ledgeraffair'].includes(currentRoom?.game)) {
+    if (['permission', 'ledgeraffair', 'greenhat'].includes(currentRoom?.game)) {
       if (type === 'leave_room') {
         leaveCurrentRoom();
         return ws.send(JSON.stringify({ type: 'left_room' }));
+      }
+      if (currentRoom.game === 'greenhat') {
+        if (type === 'game_move') return gameRegistry.greenhat.roomMove(currentRoom, ws, data, broadcastGameView);
+        return ws.send(JSON.stringify({ type: 'error', message: '请使用本局操作。' }));
       }
       if (!gameRegistry[currentRoom.game].allows(currentRoom, ws, type, data)) {
         return ws.send(JSON.stringify({ type: 'error', message: '当前无法执行该操作。' }));
@@ -1635,13 +1643,15 @@ wss.on('connection', (ws) => {
       }
       currentRoomId = result.roomId;
       currentRoom = rooms.get(result.roomId);
-      if (['permission', 'ledgeraffair'].includes(game) && data.shared === true) {
+      if (['permission', 'ledgeraffair', 'greenhat'].includes(game) && data.shared === true) {
         currentRoom.isPrivate = true;
         currentRoom.options = { shared: true, count: 2 };
       }
+      if (game === 'greenhat') currentRoom.state.shared = !!currentRoom.options.shared;
       if (game === 'couplemono') gameRegistry.couplemono.syncRoom(currentRoom);
       ws.send(JSON.stringify({
         type: 'room_created',
+        ...(game === 'greenhat' && { state: viewFor(currentRoom, 0) }),
         common: common.publicSnapshot(currentRoom, currentRoom.players.get(ws)),
         roomId: result.roomId,
         game,
@@ -1824,7 +1834,7 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: serverT(currentRoom, 'room_not_found') }));
         return;
       }
-      if (['couplemono', 'desireauction', 'permission', 'ledgeraffair'].includes(data.game) && room.game !== data.game) {
+      if (['couplemono', 'desireauction', 'permission', 'ledgeraffair', 'greenhat'].includes(data.game) && room.game !== data.game) {
         return ws.send(JSON.stringify({ type: 'error', message: '原房间已失效。' }));
       }
       if (currentRoom && currentRoom !== room) leaveCurrentRoom();
@@ -1837,7 +1847,7 @@ wss.on('connection', (ws) => {
       const seated = hasToken && Array.from(room.players.entries())
         .find(([, info]) => info.resumeToken === resumeToken);
       // A stale reconnect in these games must never fall through to new-seat allocation.
-      if (['adventure', 'desireauction', 'permission', 'ledgeraffair'].includes(room.game) && hasToken) {
+      if (['adventure', 'desireauction', 'permission', 'ledgeraffair', 'greenhat'].includes(room.game) && hasToken) {
         const gone = seated && seated[1].disconnectedAt;
         if (!seated || (gone && Date.now() - gone >= disconnectGraceMs(room))) {
           return ws.send(JSON.stringify({ type: 'error', message: '座位已失效，请回大厅重新加入。' }));
@@ -1858,7 +1868,7 @@ wss.on('connection', (ws) => {
       }
       if (resumable) {
         const oldWs = resumable[0];
-        if (['couplemono', 'permission', 'ledgeraffair'].includes(room.game) && oldWs !== ws && oldWs.readyState === 1) {
+        if (['couplemono', 'permission', 'ledgeraffair', 'greenhat'].includes(room.game) && oldWs !== ws && oldWs.readyState === 1) {
           oldWs.send(JSON.stringify({ type: 'seat_replaced' }));
           oldWs.close();
         }
@@ -1930,7 +1940,7 @@ wss.on('connection', (ws) => {
       if (['lovedice', 'ghostcard', 'heartcards', 'couplebomb', 'couplequiz', 'crown'].includes(room.game) && room.phase === 'playing') {
         return ws.send(JSON.stringify({ type: 'error', message: serverT(room, 'game_started') }));
       }
-      if (['permission', 'ledgeraffair'].includes(room.game) && (room.options.shared || room.phase === 'playing')) {
+      if (['permission', 'ledgeraffair', 'greenhat'].includes(room.game) && (room.options.shared || room.phase === 'playing')) {
         return ws.send(JSON.stringify({ type: 'error', message: '该房间当前无法加入。' }));
       }
       // Clean up stale connections (WS closed but close event hasn't fired yet)

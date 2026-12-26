@@ -424,6 +424,19 @@
       maxPlayers: 4,
       cover: '/assets/party/partywheel.webp'
     },
+    greenhat: {
+      name: '情侣绿帽·心动试探',
+      icon: '心',
+      subtitle: '交换角色，猜对方的心愿',
+      description: '情侣专属 · 在虚构邀约中探索彼此的心动与边界。',
+      players: '2 人',
+      duration: '10 轮',
+      category: '派对同乐',
+      tags: ['情侣', '绿帽', 'NTR', '心动试探', '情侣试探', '传机'],
+      supportsAI: false,
+      maxPlayers: 2,
+      cover: ''
+    },
     ledgeraffair: {
       name: '密室账本',
       icon: '账',
@@ -880,6 +893,7 @@
     'adventure',
     'permission',
     'ledgeraffair',
+    'greenhat',
     'desireauction',
     'ghostcard',
     'couplebomb',
