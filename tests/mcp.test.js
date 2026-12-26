@@ -51,7 +51,7 @@ test('MCP agent plays tictactoe against a bot', { timeout: 90000, skip: !hasSdk 
     'get_state', 'wait_for_turn', 'make_move', 'suggest_move', 'restart', 'next_round', 'return_to_room', 'send_message', 'leave_room']) assert.ok(tools.includes(n), 'missing tool ' + n);
 
   const games = await call('list_games');
-  assert.deepStrictEqual(games.map(g => g.id).sort(), ['adventure', 'crown', 'ghostcard', 'lovedice', 'pairquiz', 'partyludo', 'partywheel', 'peachslots', 'posedice', 'truthdare']);
+  assert.deepStrictEqual(games.map(g => g.id).sort(), ['adventure', 'couplemono', 'crown', 'ghostcard', 'lovedice', 'pairquiz', 'partyludo', 'partywheel', 'peachslots', 'posedice', 'truthdare']);
   // games/ also holds question banks and word lists: none of those is a game
   for (const g of games) assert.equal(typeof require('../games/' + g.id).handleMove, 'function', g.id);
   assert.match((await call('get_rules', { game: 'tictactoe' })).moveGuide, /cell/);
@@ -93,7 +93,7 @@ test('MCP server also speaks Streamable HTTP (non-stdio clients)', { timeout: 30
   assert.ok(names.includes('make_move') && names.includes('list_games'));
   const r = await client.callTool({ name: 'list_games', arguments: {} });
   const games = JSON.parse(r.content[0].text);
-  assert.deepStrictEqual(games.map(g => g.id).sort(), ['adventure', 'crown', 'ghostcard', 'lovedice', 'pairquiz', 'partyludo', 'partywheel', 'peachslots', 'posedice', 'truthdare']);
+  assert.deepStrictEqual(games.map(g => g.id).sort(), ['adventure', 'couplemono', 'crown', 'ghostcard', 'lovedice', 'pairquiz', 'partyludo', 'partywheel', 'peachslots', 'posedice', 'truthdare']);
   assert.equal(games.find(g => g.id === 'partyludo').minPlayers, 2);
   assert.equal(games.find(g => g.id === 'pairquiz').minPlayers, 3);
   const post = (origin) => fetch('http://127.0.0.1:' + port + '/mcp', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, origin ? { origin } : {}), body: '{}' });

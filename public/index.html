@@ -158,6 +158,7 @@ const __allGames = [
   window.gameCatalog.byId('posedice'),
   window.gameCatalog.byId('partywheel'),
   window.gameCatalog.byId('crown'),
+  window.gameCatalog.byId('couplemono'),
   window.gameCatalog.byId('pairquiz'),
   { id: 'gavel', name: '心跳拍卖行', comingSoon: true }
 ];
@@ -166,7 +167,7 @@ const __allFeatured = [];
 const __SOLO_GAMES = new Set(window.SOLO_GAMES || []);
 const __OFFLINE_HIDDEN = new Set(['werewolf']);
 function playable(g) {
-  if (!__isMobileData || ['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel', 'adventure'].includes(g.id)) return true;
+  if (!__isMobileData || ['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel', 'couplemono', 'adventure'].includes(g.id)) return true;
   if (__OFFLINE_HIDDEN.has(g.id)) return false;
   return g.supportsAI !== false || __SOLO_GAMES.has(g.id);
 }
@@ -349,9 +350,11 @@ function renderHero() {
 function buildBrowseCard(game) {
   const art = '<img src="/assets/party/' + game.id + '.webp" alt="">';
   const title = '<strong>' + escapeHtml(game.name) + '</strong>';
-  if (['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel', 'adventure'].includes(game.id)) {
+  if (['partyludo', 'pairquiz', 'peachslots', 'posedice', 'lovedice', 'ghostcard', 'crown', 'partywheel', 'couplemono', 'adventure'].includes(game.id)) {
     const page = game.id === 'partyludo' ? 'party-ludo' : game.id;
-    return '<div class="party-card party-plane"><img src="' + game.cover + '" alt="">' +
+    const cover = game.id === 'couplemono' ? '<span class="mono-dice" aria-hidden="true">⚄</span>' :
+      '<img src="' + game.cover + '" alt="">';
+    return '<div class="party-card party-plane">' + cover +
       title + '<small>' + game.players + '</small>' +
       (__isMobileData ? '' : '<button data-game="' + game.id + '">联机开房</button>') +
       '<a href="/' + page + '.html">同屏轮玩</a></div>';
@@ -712,6 +715,18 @@ function goToRoom(replace) {
   else location.href = '/game.html';
 }
 
+// The couple board keeps a seat only for this tab, outside the persistent profile.
+function openCoupleBoard(ws, msg) {
+  try {
+    sessionStorage.setItem('couplemono-' + msg.roomId, msg.resumeToken);
+  } catch {
+    ws.close();
+    return toast('请允许当前标签页使用会话存储后再进入房间。');
+  }
+  ws.close();
+  location.replace('/couplemono.html?room=' + msg.roomId);
+}
+
 function createRoom(gameId = selectedGame) {
   // Allowed on mobile data too: the room lives on this device's own server, so solo/AI play works.
   const ws = new WebSocket(getSocketURL());
@@ -722,6 +737,7 @@ function createRoom(gameId = selectedGame) {
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
     if (msg.type === 'room_created') {
+      if (msg.game === 'couplemono') return openCoupleBoard(ws, msg);
       GNSession.set({ roomId: msg.roomId, playerIndex: msg.playerIndex, game: msg.game, resumeToken: msg.resumeToken });
       rememberLastGame(msg.game);
       GNSession.sendProfile(ws); // new seat: apply the remembered name / avatar
@@ -748,7 +764,9 @@ function joinRoom(code, replace = true) {
   }
   // Only the server knows whether another tab still holds this seat.
   var saved = GNSession.get();
-  const resumeToken = saved?.roomId === code ? saved.resumeToken : undefined;
+  let boardToken;
+  try { boardToken = sessionStorage.getItem('couplemono-' + code); } catch {}
+  const resumeToken = boardToken || (saved?.roomId === code ? saved.resumeToken : undefined);
   const ws = new WebSocket(getSocketURL());
   ws.onopen = function() {
     ws.send(JSON.stringify({ type: 'join_room', data: { roomId: code, resumeToken, invite: true, lang: window.__ACTIVE_LANG || 'zh' } }));
@@ -756,6 +774,7 @@ function joinRoom(code, replace = true) {
   ws.onmessage = function(e) {
     const msg = JSON.parse(e.data);
     if (msg.type === 'room_joined') {
+      if (msg.game === 'couplemono') return openCoupleBoard(ws, msg);
       if (msg.tabGuest && !GNSession.startTabGuest(msg.name)) {
         ws.close();
         ws.onerror();
@@ -769,10 +788,15 @@ function joinRoom(code, replace = true) {
       goToRoom(replace);
     } else if (msg.type === 'kicked') {
       ws.close();
+      if (boardToken) {
+        sessionStorage.removeItem('couplemono-' + code);
+        return toast('你已被移出房间');
+      }
       location.replace('/?kicked=1');
     } else if (msg.type === 'error') {
       toast((typeof _t === 'function' ? _t('error_prefix') : '\u9519\u8bef\uff1a') + msg.message);
       ws.close();
+      if (boardToken) sessionStorage.removeItem('couplemono-' + code);
       var jb = document.getElementById('joinBtn');
       if (jb) jb.textContent = typeof _t === 'function' ? _t('join') : '加入';
     }

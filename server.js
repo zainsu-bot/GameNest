@@ -44,6 +44,7 @@ const MAX_PORT_RETRIES = 5;
 const GRACE_SCALE = Number(process.env.GAMENEST_GRACE_SCALE) || 1;
 const LOBBY_GRACE_MS = 300000 * GRACE_SCALE;
 function disconnectGraceMs(room) {
+  if (room?.game === 'couplemono') return 120000 * GRACE_SCALE;
   return room && room.phase === 'playing' ? 120000 * GRACE_SCALE : LOBBY_GRACE_MS;
 }
 // Someone who taps "leave" in a running game has this long to come back from a mis-tap.
@@ -656,6 +657,7 @@ function handHostTo(room, ws) {
 }
 
 function checkWaiting(room) {
+  if (room.game === 'couplemono') return; // Preserve the full seat and host grace period.
   const now = Date.now();
   const host = room.players.get(room.hostWS);
   const hostGoneMs = host && host.disconnectedAt ? now - host.disconnectedAt : 0;
@@ -1526,6 +1528,7 @@ function expireSeat(room, roomId, ws, info, gaveUp) {
     if (!info.disconnectedAt || room.players.get(ws) !== info) return;
     const wasRunning = isGameRunning(room) && !info.spectator;
     if (!removeSeat(room, roomId, ws, info)) return;
+    if (room.game === 'couplemono') return gameRegistry[room.game].syncRoom(room, broadcastGameView);
     if (seatStandIn(room, info, gaveUp ? null : info.resumeToken)) {
       broadcastRoom(room, { type: 'seat_taken_over', index: info.index, name: info.name, players: roomPlayersList(room), phase: room.phase });
       broadcastGameView(room);
@@ -1582,6 +1585,13 @@ wss.on('connection', (ws) => {
     if (!msg || typeof msg !== 'object') return;
     const { type, data } = msg;
 
+    // This table manages consent, host controls and Freeze in one revisioned reducer.
+    // Generic lobby commands (including seat swaps and restarts) must not bypass it.
+    if (currentRoom?.game === 'couplemono') {
+      if (type === 'game_move') gameRegistry.couplemono.roomMove(currentRoom, ws, data, broadcastGameView);
+      return;
+    }
+
     if (typeof type === 'string' && type.startsWith('common:')) {
       if (!currentRoom) return;
       const code = common.update(currentRoom, ws, type, data || {});
@@ -1614,6 +1624,7 @@ wss.on('connection', (ws) => {
       }
       currentRoomId = result.roomId;
       currentRoom = rooms.get(result.roomId);
+      if (game === 'couplemono') gameRegistry.couplemono.syncRoom(currentRoom);
       ws.send(JSON.stringify({
         type: 'room_created',
         common: common.publicSnapshot(currentRoom, currentRoom.players.get(ws)),
@@ -1798,6 +1809,9 @@ wss.on('connection', (ws) => {
         ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: serverT(currentRoom, 'room_not_found') }));
         return;
       }
+      if (data.game === 'couplemono' && room.game !== data.game) {
+        return ws.send(JSON.stringify({ type: 'error', message: '原房间已失效。' }));
+      }
       if (currentRoom && currentRoom !== room) leaveCurrentRoom();
       // Resume an existing seat after returning to the lobby / temporary disconnect.
       const hasToken = typeof resumeToken === 'string' && !!resumeToken;
@@ -1813,8 +1827,19 @@ wss.on('connection', (ws) => {
       const tabGuest = data.invite === true && !!seated && seated[0] !== ws &&
         seated[0].readyState === 1 && !seated[1]._left;
       const resumable = !tabGuest && (seated || (reclaimed && [ws, reclaimed]));
+      if (room.game === 'couplemono') {
+        const gone = resumable && resumable[1].disconnectedAt;
+        if ((gone && Date.now() - gone >= disconnectGraceMs(room)) ||
+            (hasToken && !seated) || (!resumable && (room.isPrivate || room.phase === 'playing'))) {
+          return ws.send(JSON.stringify({ type: 'error', message: '座位已过期、房间已锁定或已开局。' }));
+        }
+      }
       if (resumable) {
         const oldWs = resumable[0];
+        if (room.game === 'couplemono' && oldWs !== ws && oldWs.readyState === 1) {
+          oldWs.send(JSON.stringify({ type: 'seat_replaced' }));
+          oldWs.close();
+        }
         const info = resumable[1];
         if (info._disconnectTimer) clearTimeout(info._disconnectTimer);
         info._disconnectTimer = null;
@@ -1829,6 +1854,7 @@ wss.on('connection', (ws) => {
         if (room.hostWS === oldWs || newHost) room.hostWS = ws;
         currentRoomId = roomId;
         currentRoom = room;
+        if (room.game === 'couplemono') gameRegistry.couplemono.syncRoom(room);
         ws.send(JSON.stringify({ type: 'room_joined', roomId, game: room.game, maxPlayers: room.maxPlayers, minPlayers: minPlayersOf(room), botNightmare: hasNightmareBot(room),
           common: common.publicSnapshot(room, info),
           playerIndex: gameSeat(info), players: roomPlayersList(room), state: viewFor(room, gameSeat(info)), match: room.match || null, phase: room.phase,
@@ -1843,7 +1869,8 @@ wss.on('connection', (ws) => {
         }, ws);
         announceAbsentSeats(room);
         if (newHost) broadcastHostChanged(room);
-        if (isGameRunning(room)) rearmOfflineSeats(room); // someone is waiting again for those who left
+        if (room.game === 'couplemono') broadcastGameView(room);
+        else if (isGameRunning(room)) rearmOfflineSeats(room); // someone is waiting again for those who left
         if (reclaimed) {
           sendToRoom(room, { type: 'seat_returned', index: info.index, name: info.name, players: roomPlayersList(room), phase: room.phase }, ws);
           broadcastGameView(room);
@@ -1924,6 +1951,7 @@ wss.on('connection', (ws) => {
       if (hostMoved) room.hostWS = newHost;
       currentRoomId = roomId;
       currentRoom = room;
+      if (room.game === 'couplemono') gameRegistry.couplemono.syncRoom(room);
       // Cancel pending cleanup
       if (room._cleanupTimer) { clearTimeout(room._cleanupTimer); room._cleanupTimer = null; }
 
@@ -1950,6 +1978,7 @@ wss.on('connection', (ws) => {
         phase: room.phase,
       }, ws);
       if (hostMoved) broadcastHostChanged(room);
+      if (room.game === 'couplemono') broadcastGameView(room);
       return;
     }
 
@@ -2556,6 +2585,7 @@ wss.on('connection', (ws) => {
       if (!info._left) { // leave_room already armed its own timer
         info.disconnectedAt = Date.now();
         armSeatTimer(room, ws, info, disconnectGraceMs(room));
+        if (room.game === 'couplemono') return gameRegistry.couplemono.syncRoom(room, broadcastGameView);
       }
       broadcastSeatChange(room, info);
     }

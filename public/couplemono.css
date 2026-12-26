@@ -1,0 +1,128 @@
+:root {
+  color-scheme: dark;
+  --black: #0b0b0f;
+  --gold: #c9a227;
+  --wine: #6e1423;
+  --cream: #fff3da;
+  --edge: 1px solid #c9a22766;
+  font: 16px/1.5 system-ui, sans-serif;
+  background: var(--black);
+  color: var(--cream);
+}
+* { box-sizing: border-box; }
+body { margin: auto; width: min(100%, 620px); padding: 0 10px 36px; }
+nav, .player, .row, .check, .tokens { display: flex; align-items: center; gap: 8px; }
+nav {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  justify-content: space-between;
+  background: var(--black);
+  min-height: 60px;
+  border-bottom: var(--edge);
+  font-size: clamp(13px, 3.7vw, 17px);
+}
+a, h1, h2, strong, summary, #status, small { color: var(--gold); }
+h1, h2, nav strong { font-family: 'Songti SC', serif; letter-spacing: .04em; }
+h1, h2 { margin: 6px 0 12px; font-size: 1.3rem; }
+h1 { font-size: 1.6rem; }
+section {
+  margin: 10px 0;
+  padding: 16px;
+  border: var(--edge);
+  background: #151518;
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+}
+hr { border: none; border-top: var(--edge); }
+summary { padding: 8px; cursor: pointer; }
+button, input, select {
+  min-height: 44px;
+  font: inherit;
+  color: inherit;
+  border-radius: 10px;
+  border: var(--edge);
+  background: var(--black);
+  padding: 7px 10px;
+  width: 100%;
+  margin: 4px 0;
+}
+button { background: var(--wine); cursor: pointer; font-weight: 600; touch-action: manipulation; }
+button:disabled { opacity: .55; cursor: default; }
+button:enabled:active { background: #8a1c2e; transform: translateY(1px); }
+#freeze { width: auto; border-color: var(--gold); background: #8a1c2e; }
+#status { position: sticky; top: 60px; z-index: 2; text-align: center; background: var(--black); }
+.row > * { flex: 1; min-width: 0; }
+.check { min-height: 40px; }
+input[type=checkbox] { width: 21px; height: 21px; min-height: 0; accent-color: var(--wine); }
+.player { justify-content: space-between; flex-wrap: wrap; padding: 8px 4px; font-size: .88rem; border-top: var(--edge); }
+.active { background: #6e142350; }
+.ring {
+  display: grid;
+  grid-template: repeat(7, 1fr) / repeat(7, 1fr);
+  gap: 2px;
+  width: min(100%, max(340px, 60svh));
+  margin: 10px auto;
+  aspect-ratio: 1;
+  font-size: clamp(10px, 2.85vw, 14px);
+}
+.tile, .center { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.tile {
+  border-radius: 6px;
+  border: var(--edge);
+  background: #17171b;
+  line-height: 1.15;
+  min-width: 0;
+}
+.tile small { color: var(--cream); font-size: .9em; }
+.group0 { background: #493a12; }
+.group1 { background: var(--wine); }
+.group2 { background: #343438; }
+.group3 { background: #41101a; border-top: 3px solid #8a1c2e; }
+.lit { outline: 2px solid var(--gold); z-index: 1; animation: arrive .26s ease-out; }
+@keyframes arrive { from { transform: scale(.86); } }
+.center {
+  grid-area: 2 / 2 / 7 / 7;
+  margin: 5px;
+  padding: 6px;
+  text-align: center;
+  border: var(--edge);
+  border-radius: 14px;
+  background: radial-gradient(ellipse, #6e14234d, var(--black));
+  font-size: clamp(14px, 4vw, 20px);
+  overflow-wrap: anywhere;
+}
+.die { font: clamp(42px, 12vw, 75px)/1.1 serif; }
+.piece {
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--cream);
+  width: 1.45em;
+  height: 1.45em;
+  border-radius: 50%;
+  color: var(--cream);
+  font: bold .9em/1 system-ui;
+}
+.tokens { gap: 0; font-size: .8em; }
+.color0 { background: var(--gold); color: var(--black); }
+.color1 { background: #8a1c2e; }
+.color2 { background: var(--cream); color: var(--black); }
+.color3 { background: #414145; }
+.actions { padding: 8px; }
+.actions:empty { display: none; }
+aside {
+  position: fixed;
+  inset: 60px 0 0;
+  z-index: 1;
+  background: #0b0b0fea;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  padding: 8px;
+  overflow: auto;
+}
+aside section { width: min(100%, 520px); border-color: var(--gold); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+aside p { font-size: 1.2rem; }
+[data-action=skip], [data-action=lower], [data-action=pass] { background: var(--black); color: var(--gold); }
+@media (min-width: 700px) { aside { align-items: center; } }
+@media (prefers-reduced-motion: reduce) { .lit { animation: none; } }

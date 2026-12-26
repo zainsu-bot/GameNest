@@ -7,6 +7,7 @@ exports.LAUNCHED_GAMES = new Set([
   'posedice',
   'lovedice',
   'crown',
+  'couplemono',
   'ghostcard',
   'partywheel',
   'adventure',

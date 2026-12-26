@@ -437,6 +437,19 @@
       maxPlayers: 4,
       cover: '/assets/party/partywheel.webp'
     },
+    couplemono: {
+      name: '绿帽大富翁 · 情侣版',
+      icon: '⚄',
+      subtitle: '沿夜色收集心动',
+      description: '24 格环形棋盘，集齐主题地产、抽取分级互动卡。仅限成年人自愿参与。',
+      players: '2-4人',
+      duration: '约30–60分钟',
+      category: '派对同乐',
+      tags: ['棋盘', '情侣'],
+      supportsAI: false,
+      maxPlayers: 4,
+      cover: ''
+    },
     crown: {
       name: '国王游戏 · 情侣 / 绿帽版',
       icon: '♛',
@@ -783,6 +796,7 @@
     'pairquiz',
     'peachslots',
     'crown',
+    'couplemono',
     'ghostcard',
     'lovedice',
     'posedice',

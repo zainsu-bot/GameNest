@@ -115,3 +115,9 @@ body .td-btn.random { background: var(--accent); color: var(--velvet); }
   border: 0;
 }
 .party-plane a { color: var(--accent); background: transparent; border: 1px solid var(--border); }
+.party-card .mono-dice {
+  font: clamp(70px, 13vw, 110px)/1 serif;
+  color: #c9a227;
+  text-shadow: 4px 4px #6e1423;
+  transform: rotate(-12deg);
+}
