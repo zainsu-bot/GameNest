@@ -380,7 +380,7 @@
     partywheel: {
       sections: [
         { h: '边界', p: '仅限 18 岁以上成年人。每次任务先征得双方同意，任何人可以暂停或直接跳过。' },
-        { h: '转盘', p: '每人三轮，按扇区权重抽取，任务强度以全员最低上限为准。' },
+        { h: '转盘', p: '每人三轮，转动前可在全员最低上限内选 1–3 级。每级抽完才洗牌，在还有题的扇区中按权重抽取。双方都可免费换题，降一级，最低保持 1 级。' },
         { h: '特殊格', p: '连锁完成后可额外转一次，转移由下一位接手，免罚格跳过时免记次数。' }
       ]
     },
@@ -594,6 +594,13 @@
   };
 
   var TUTORIALS_EN = {
+    partywheel: {
+      sections: [
+        { h: 'Consent', p: 'Adults only. Ask both participants first. Anyone can pause. Either participant can skip or freely redraw one level cooler, down to level 1.' },
+        { h: 'Wheel', p: 'Three turns each. Choose level 1–3 within the shared limit before spinning. Each level reshuffles only after all prompts are used. Eligible sectors are weighted.' },
+        { h: 'Special sectors', p: 'Chain offers one extra spin. Transfer hands the task to the next player. Pass waives the skip count.' }
+      ]
+    },
     tictactoe: {
       sections: [
         { h: 'Objective', p: 'On a 3x3 grid, be first to get three of your marks in a row: horizontal, vertical or diagonal (8 lines in total).' },

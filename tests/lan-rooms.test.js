@@ -540,12 +540,25 @@ async function verifyPartyTurn(game, action) {
       await once(host.ws, 'message', { signal: AbortSignal.timeout(3000) });
     }
     host.msgs.length = 0;
+    let pending = state.task;
+    if (game === 'partywheel') {
+      resumed.send({ type: 'game_move', data: { action: 'redraw', revision: state.revision } });
+      const replacement = (await waitForMessage(host, 'game_state')).state;
+      assert.notEqual(replacement.task.id, state.task.id);
+      assert.equal(replacement.task.tier, 'light');
+      assert.deepEqual(replacement.turns, [0, 0]);
+      pending = replacement.task;
+      skip.data.revision = replacement.revision;
+      host.send({ type: 'page_hidden', data: { hidden: false } });
+      assert.equal((await waitForMessage(host, 'common:snapshot')).common.seats[1].skipCount, 0);
+      host.msgs.length = 0;
+    }
     resumed.send(skip);
     const next = (await waitForMessage(host, 'game_state')).state;
     assert.equal(next.currentPlayer, 1);
     if (game !== 'peachslots') assert.deepEqual(next.turns, [1, 0]);
     else assert.deepEqual(next.scores, [0, 0]);
-    if (state.task.special === 'pass') {
+    if (pending.special === 'pass') {
       host.send({ type: 'page_hidden', data: { hidden: false } });
       assert.equal((await waitForMessage(host, 'common:snapshot')).common.seats[1].skipCount, 0);
     } else assert.equal((await waitForMessage(host, 'common:snapshot')).common.seats[1].skipCount, 1);

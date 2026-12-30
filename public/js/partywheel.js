@@ -12,6 +12,7 @@ const PartyWheel = (() => {
 
   function createState() {
     return {
+      tier: tiers[0], bags: {},
       turns: [], left: [], currentPlayer: 0, task: null, sector: null,
       revision: 0, spins: 0, bonus: false, canChain: false, winner: null,
     };
@@ -46,7 +47,8 @@ const PartyWheel = (() => {
   }
 
   function limit(state, cap) {
-    if (!state.task || tiers.indexOf(state.task.tier) <= tiers.indexOf(cap)) return false;
+    if (!tiers.includes(cap) || tiers.indexOf(state.tier) <= tiers.indexOf(cap)) return false;
+    state.tier = cap;
     state.task = null;
     state.revision++;
     return true;
@@ -61,27 +63,50 @@ const PartyWheel = (() => {
     advance(state);
   }
 
+  // Shuffle lazily: choose among sectors still represented in the bag, then
+  // remove one random matching card. Special sectors share the same inventory.
+  function draw(state, deck, random) {
+    const { tier, currentPlayer } = state;
+    const bag = state.bags[tier] ??= { remaining: [], last: null };
+    if (!bag.remaining.length) {
+      bag.remaining = deck.tasks.filter(card => card.tier === tier).map(card => card.id);
+    }
+    const available = deck.tasks.filter(card => bag.remaining.includes(card.id) &&
+      (bag.remaining.length === 1 || card.id !== bag.last));
+    const sectors = deck.sectors.filter(({ id }) => specials.has(id) ||
+      available.some(card => card.tags.includes(id)));
+    const sector = sectors[pickSector(sectors, random)];
+    state.sector = deck.sectors.indexOf(sector);
+    const special = specials.has(sector.id) ? sector.id : null;
+    const matches = special ? available : available.filter(card => card.tags.includes(sector.id));
+    const card = matches[Math.floor(random() * matches.length)];
+    bag.remaining.splice(bag.remaining.indexOf(card.id), 1);
+    bag.last = card.id;
+    const neighbor = next(state, false);
+    const [actor, partner] = special === 'transfer' ? [neighbor, currentPlayer] : [currentPlayer, neighbor];
+    state.task = { id: card.id, tier, text: card.text, special, actor, partner };
+    state.spins++;
+  }
+
   function handleMove(move, state, seat, deck, cap, random = Math.random) {
     if (state.winner !== null || state.left[seat] !== false) return 'g_not_your_turn';
     if (move?.revision !== state.revision || !tiers.includes(cap)) return 'g_invalid_action';
+    if (tiers.indexOf(state.tier) > tiers.indexOf(cap)) return 'g_invalid_action';
     const { task, currentPlayer } = state;
     if (!task) {
       if (seat !== currentPlayer) return 'g_not_your_turn';
-      if (state.canChain && move.action === 'pass_bonus') finishTurn(state);
+      if (move.action === 'set_tier') {
+        if (!tiers.includes(move.tier) || tiers.indexOf(move.tier) > tiers.indexOf(cap)) return 'g_invalid_action';
+        state.tier = move.tier;
+      } else if (state.canChain && move.action === 'pass_bonus') finishTurn(state);
       else if (move.action === 'spin') {
         state.bonus ||= state.canChain;
         state.canChain = false;
-        state.sector = pickSector(deck.sectors, random);
-        const id = deck.sectors[state.sector].id;
-        const special = specials.has(id) ? id : null;
-        const matches = deck.tasks.filter(card => tiers.indexOf(card.tier) <= tiers.indexOf(cap) &&
-          (special || card.tags.includes(id)));
-        const card = matches[Math.floor(random() * matches.length)];
-        const neighbor = next(state, false);
-        const [actor, partner] = special === 'transfer' ? [neighbor, seat] : [seat, neighbor];
-        state.task = { id: card.id, tier: card.tier, text: card.text, special, actor, partner };
-        state.spins++;
+        draw(state, deck, random);
       } else return 'g_invalid_action';
+    } else if (move.action === 'redraw' && canSkip(state, seat)) {
+      state.tier = tiers[Math.max(0, tiers.indexOf(state.tier) - 1)];
+      draw(state, deck, random);
     } else if (move.action === 'skip' && canSkip(state, seat)) {
       finishTurn(state);
     } else if (move.action === 'complete' && seat === task.actor) {
